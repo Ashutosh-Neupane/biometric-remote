@@ -154,7 +154,8 @@ def pull_process_and_push_data(device, device_attendance_logs=None):
             elif device_attendance_log['punch'] in device_punch_values_IN:
                 punch_direction = 'IN'
             else:
-                punch_direction = None
+                punch_direction = 'IN' # Reverted to default to IN if unknown punch
+        info_logger.info(f"Device {device['device_id']}: user_id={device_attendance_log['user_id']}, punch={device_attendance_log['punch']}, punch_direction={punch_direction}")
         erpnext_status_code, erpnext_message = send_to_erpnext(device_attendance_log['user_id'], device_attendance_log['timestamp'], device['device_id'], punch_direction, latitude=device['latitude'], longitude=device['longitude'])
         if erpnext_status_code == 200:
             attendance_success_logger.info("\t".join([erpnext_message, str(device_attendance_log['uid']),
@@ -231,7 +232,7 @@ def send_to_erpnext(employee_field_value, timestamp, device_id=None, log_type=No
         'latitude' : latitude,
         'longitude' : longitude
     }
-    response = requests.request("POST", url, headers=headers, json=data)
+    response = requests.request("POST", url, headers=headers, json=data, allow_redirects=False)
     if response.status_code == 200:
         return 200, json.loads(response._content)['message']['name']
     else:
