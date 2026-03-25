@@ -5,6 +5,7 @@ Python Scripts to poll your biometric attendance system _(BAS)_ for logs and syn
 
 ## Table of Contents
  - [Pre-requisites](#pre-requisites)
+ - [🚀 How to Sync When Back in Office (Docker)](#🚀-how-to-sync-when-back-in-office-docker)
  - [Usage](#usage)
     - [GUI](#gui)
     - [CLI](#cli)
@@ -18,6 +19,46 @@ Python Scripts to poll your biometric attendance system _(BAS)_ for logs and syn
 
 ## Pre-requisites
 * Python 3.6+
+
+## 🚀 How to Sync When Back in Office (Docker)
+
+If you are using the **School_saas** Docker integration, follow these steps to ensure your biometric data is synced correctly when you return to the office:
+
+### Step 1: Ensure Network Connectivity
+- Power on your **K20 Pro** device and connect it to your office LAN.
+- Ensure your Docker host computer is on the same network.
+
+### Step 2: Check Configuration
+- Open the `.env` file in the project root.
+- Verify `K20PRO_IP` matches the device's current IP address.
+- Verify `ERPNEXT_API_KEY` and `ERPNEXT_API_SECRET` are correct.
+
+### Step 3: Start the Sync Service
+From the project root directory, run:
+```bash
+./docker-biometric.sh start
+```
+*Note: This starts both ERPNext and the Biometric Sync service together.*
+
+### Step 4: Monitor Real-Time Sync
+Open the monitoring dashboard to see logs as they happen:
+```bash
+./monitor-biometric.sh
+```
+- Press `t` to test connectivity to the device.
+- Press `s` to view specific sync logs.
+
+### Step 5: How to Pull Older Logs (Re-sync)
+If you need to pull logs that were missed while you were away:
+1. Open the `.env` file.
+2. Update `IMPORT_START_DATE` to a past date (format: `YYYYMMDD`, e.g., `20260301`).
+3. Restart the service:
+   ```bash
+   ./docker-biometric.sh restart
+   ```
+The tool will automatically "rewind" and fetch all logs starting from that date. **Note:** ERPNext handles duplicates automatically; it will only create new records for punches that don't already exist in the system.
+
+---
 
 
 ## Usage

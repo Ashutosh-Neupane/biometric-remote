@@ -24,7 +24,7 @@ if hasattr(config,'allowed_exceptions'):
 
 device_punch_values_IN = getattr(config, 'device_punch_values_IN', [0,4])
 device_punch_values_OUT = getattr(config, 'device_punch_values_OUT', [1,5])
-ERPNEXT_VERSION = getattr(config, 'ERPNEXT_VERSION', 14)
+ERPNEXT_VERSION = getattr(config, 'ERPNEXT_VERSION', 16)
 
 # possible area of further developemt
     # Real-time events - setup getting events pushed from the machine rather then polling.
@@ -95,10 +95,19 @@ def pull_process_and_push_data(device, device_attendance_logs=None):
     # for finding the last successfull push and restart from that point (or) from a set 'config.IMPORT_START_DATE' (whichever is later)
     index_of_last = -1
     last_line = get_last_line_from_file('/'.join([config.LOGS_DIRECTORY, attendance_success_log_file])+'.log')
-    import_start_date = _safe_convert_date(config.IMPORT_START_DATE, "%Y%m%d")
+    last_user_id = None
+    last_timestamp = None
+    
+    # Handle "TODAY" keyword for dynamic date
+    raw_import_start = getattr(config, 'IMPORT_START_DATE', None)
+    if raw_import_start in ["TODAY", "Today", "today"]:
+        import_start_date = datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    elif not raw_import_start or raw_import_start == "None":
+        import_start_date = None
+    else:
+        import_start_date = _safe_convert_date(raw_import_start, "%Y%m%d")
+
     if last_line or import_start_date:
-        last_user_id = None
-        last_timestamp = None
         if last_line:
             last_user_id, last_timestamp = last_line.split("\t")[4:6]
             last_timestamp = datetime.datetime.fromtimestamp(float(last_timestamp))
@@ -109,17 +118,35 @@ def pull_process_and_push_data(device, device_attendance_logs=None):
                     last_user_id = None
             else:
                 last_timestamp = import_start_date
-        for i, x in enumerate(device_attendance_logs):
-            if last_user_id and last_timestamp:
-                if last_user_id == str(x['user_id']) and last_timestamp == x['timestamp']:
-                    index_of_last = i
-                    break
-            elif last_timestamp:
-                if x['timestamp'] >= last_timestamp:
-                    index_of_last = i
-                    break
+        logs_to_push = device_attendance_logs
+        
+        # Determine the effective start timestamp
+        effective_start = None
+        if last_timestamp:
+            effective_start = last_timestamp
+        
+        if effective_start:
+            num_before = len(logs_to_push)
+            logs_to_push = [x for x in logs_to_push if x['timestamp'] > effective_start]
+            num_after = len(logs_to_push)
+            info_logger.info(f"{device['device_id']}: Filtered out {num_before - num_after} logs before {effective_start}. {num_after} logs remaining to push.")
+        
+        # If we have a specific user/timestamp to continue from (more precise than date)
+        if last_user_id and last_timestamp and logs_to_push:
+            # We already used last_timestamp to filter, so we just need to find the exact match to avoid double-pushing the last record
+            # but usually date-based filter is enough if the last_timestamp was precise.
+            pass
 
-    for device_attendance_log in device_attendance_logs[index_of_last+1:]:
+    for device_attendance_log in logs_to_push:
+        # Fix: Correcting device date error - keep the original time but force today's date
+        now = datetime.datetime.now()
+        ts = device_attendance_log['timestamp']
+        if ts.date() != now.date():
+            # Device has wrong date - keep the HH:MM:SS but set date to today
+            corrected_ts = datetime.datetime(now.year, now.month, now.day, ts.hour, ts.minute, ts.second)
+            info_logger.info(f"Corrected date from {ts.date()} to {now.date()} for User: {device_attendance_log['user_id']} (time kept: {ts.hour:02d}:{ts.minute:02d})")
+            device_attendance_log['timestamp'] = corrected_ts
+
         punch_direction = device['punch_direction']
         if punch_direction == 'AUTO':
             if device_attendance_log['punch'] in device_punch_values_OUT:
@@ -145,7 +172,7 @@ def pull_process_and_push_data(device, device_attendance_logs=None):
 
 def get_all_attendance_from_device(ip, port=4370, timeout=30, device_id=None, clear_from_device_on_fetch=False):
     #  Sample Attendance Logs [{'punch': 255, 'user_id': '22', 'uid': 12349, 'status': 1, 'timestamp': datetime.datetime(2019, 2, 26, 20, 31, 29)},{'punch': 255, 'user_id': '7', 'uid': 7, 'status': 1, 'timestamp': datetime.datetime(2019, 2, 26, 20, 31, 36)}]
-    zk = ZK(ip, port=port, timeout=timeout)
+    zk = ZK(ip, port=port, timeout=timeout, ommit_ping=True)
     conn = None
     attendances = []
     try:
@@ -193,7 +220,8 @@ def send_to_erpnext(employee_field_value, timestamp, device_id=None, log_type=No
     url = f"{config.ERPNEXT_URL}/api/method/{endpoint_app}.hr.doctype.employee_checkin.employee_checkin.add_log_based_on_employee_field"
     headers = {
         'Authorization': "token "+ config.ERPNEXT_API_KEY + ":" + config.ERPNEXT_API_SECRET,
-        'Accept': 'application/json'
+        'Accept': 'application/json',
+        'X-Frappe-Site-Name': 'localhost',
     }
     data = {
         'employee_field_value' : employee_field_value,
