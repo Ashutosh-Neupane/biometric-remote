@@ -361,6 +361,7 @@ if not os.path.exists(config.LOGS_DIRECTORY):
 error_logger = setup_logger('error_logger', '/'.join([config.LOGS_DIRECTORY, 'error.log']), logging.ERROR)
 info_logger = setup_logger('info_logger', '/'.join([config.LOGS_DIRECTORY, 'logs.log']))
 status = PickleDB('/'.join([config.LOGS_DIRECTORY, 'status.json']))
+status.load()  # pickledb 1.6+ does not read the file until load() is called
 
 def infinite_loop(sleep_time=15):
     print("Service Running...")

@@ -18,7 +18,7 @@ Python Scripts to poll your biometric attendance system _(BAS)_ for logs and syn
 
 
 ## Pre-requisites
-* Python 3.6+
+* Python 3.10+ (the Docker image uses 3.14)
 
 ## 🚀 How to Sync When Back in Office (Docker)
 
